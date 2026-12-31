@@ -1,23 +1,13 @@
-# Cardify Fraud API
+# Cardify backend
 
-[![CI](https://github.com/Suzana121/cardify-fraud-api/actions/workflows/ci.yml/badge.svg)](https://github.com/Suzana121/cardify-fraud-api/actions/workflows/ci.yml)
-
-A backend service that receives credit-card transactions, scores each one against **that user's own
-spending history** with an explainable rule engine, and flags the suspicious ones, saying *why* each was flagged.
-
-It rebuilds the core of my final project,
-[Smart Credit Card Transaction Analysis](https://github.com/Suzana121/Smart-Credit-Card-Transaction-Analysis)
-(Flask + Firebase + Isolation Forest), as a production-style service:
-PostgreSQL instead of Firestore, migrations, JWT auth, automated tests, Docker, CI and cloud deployment.
-
-**Live demo:** [cardify-fraud-api.onrender.com/docs](https://cardify-fraud-api.onrender.com/docs)
-(demo login: `demo@cardify.dev` / `demo-pass-123`; on the free tier the first request after
-idle time can take about a minute while the server wakes up)
+Receives credit-card transactions, one at a time or as a statement file, scores each one against
+**that user's own spending history** with an explainable rule engine, and flags the suspicious ones,
+saying *why* each was flagged.
 
 ## Tech stack
 
 FastAPI · SQLAlchemy 2.0 · PostgreSQL 16 · Alembic · Pydantic v2 · JWT (PyJWT + bcrypt) ·
-pytest · ruff · Docker · GitHub Actions · Render
+pytest · ruff · Docker · GitHub Actions
 
 ## Architecture
 
@@ -62,6 +52,7 @@ Adding a rule means writing one small class in [`app/fraud/rules.py`](app/fraud/
 | `POST` | `/auth/login` | OAuth2 password form → JWT access token |
 | `GET` | `/auth/me` | Current user |
 | `POST` | `/transactions` | Submit and score a transaction |
+| `POST` | `/transactions/import` | Import a statement file (CSV, XLSX, XLS) and score every payment |
 | `GET` | `/transactions?status=FLAGGED&limit=20&offset=0` | List your transactions |
 | `GET` | `/transactions/{id}` | One transaction with its reasons |
 | `PATCH` | `/transactions/{id}/review` | Confirm `legit` or `fraud` |
@@ -91,6 +82,24 @@ curl -X POST localhost:8000/transactions \
 }
 ```
 
+## Importing a statement
+
+```bash
+curl -X POST localhost:8000/transactions/import \
+  -H "Authorization: Bearer $TOKEN" -F file=@samples/statement_he.csv
+```
+
+The response lists the flagged payments with their reasons, and every row that was skipped and why.
+
+- Hebrew and English headers, UTF-8 and Windows-1255, several sheets, and repeated header rows are supported.
+- Rows are scored in date order, and only against payments that came before them.
+- Statements give a day but no time, so imported rows never trigger `VELOCITY`.
+- Foreign purchases keep their original currency, with the ILS amount that was really charged.
+- The same file cannot be imported twice by the same user.
+- Limits: 5 MB and 5,000 rows.
+
+The parser was tested with synthetic files only, not yet with a real export from each card company.
+
 ## Run locally
 
 Requires Docker Desktop.
@@ -113,16 +122,6 @@ pytest --cov=app
 ruff check . && ruff format --check .
 ```
 
-## Deploy (Render)
-
-[`render.yaml`](render.yaml) is a Render Blueprint: in Render choose **New → Blueprint**, pick this repo,
-and it creates the web service (built from the Dockerfile) plus a Postgres database, with a generated `JWT_SECRET`.
-Migrations run automatically on every start. With `SEED_DEMO=true` (set in the blueprint) the demo user and
-its transactions are loaded on the first start; later starts skip it because the demo user already exists.
-
-> Render's free Postgres expires after 30 days. For a long-lived demo, use a free [Neon](https://neon.tech)
-> database instead and set its connection string as `DATABASE_URL`.
-
 ## Project layout
 
 ```
@@ -130,18 +129,14 @@ app/
   api/routes/      auth, transactions, stats
   core/            settings, password hashing, JWT
   db/              engine + session
+  importing/       statement parser, category mapping
   fraud/           context.py (SQL profile), rules.py, engine.py
   models/          SQLAlchemy models
   schemas/         Pydantic request/response models
-  services/        currency conversion, create_and_score
+  services/        currency conversion, scoring, statement import
 alembic/           migrations
 scripts/seed.py    demo data
+samples/           synthetic statement to try the import with
 tests/unit/        rules + engine, no database
 tests/api/         end-to-end HTTP tests against Postgres
 ```
-
-## Possible next steps
-
-- Bring back the Isolation Forest model from the original project as one more rule (`ML_ANOMALY`)
-- Bulk upload of bank statement files (Excel/CSV)
-- Rate limiting and refresh tokens

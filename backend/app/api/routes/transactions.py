@@ -1,12 +1,23 @@
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query, UploadFile, status
 from sqlalchemy import func, select
 
 from app.api.deps import CurrentUser, DbSession
+from app.importing.parser import StatementError
 from app.models import Transaction, TransactionStatus
-from app.schemas.transaction import ReviewIn, TransactionCreate, TransactionOut, TransactionPage
+from app.schemas.transaction import (
+    ImportResult,
+    ReviewIn,
+    SkippedRowOut,
+    TransactionCreate,
+    TransactionOut,
+    TransactionPage,
+)
+from app.services.imports import DuplicateImportError, import_statement
 from app.services.transactions import create_and_score
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
+
+MAX_IMPORT_BYTES = 5 * 1024 * 1024
 
 
 def get_owned_transaction(db: DbSession, user: CurrentUser, transaction_id: int) -> Transaction:
@@ -20,6 +31,33 @@ def get_owned_transaction(db: DbSession, user: CurrentUser, transaction_id: int)
 @router.post("", response_model=TransactionOut, status_code=status.HTTP_201_CREATED)
 def create_transaction(body: TransactionCreate, db: DbSession, user: CurrentUser) -> Transaction:
     return create_and_score(db, user, body)
+
+
+@router.post("/import", response_model=ImportResult, status_code=status.HTTP_201_CREATED)
+def import_transactions(file: UploadFile, db: DbSession, user: CurrentUser) -> ImportResult:
+    """Import a credit-card statement (CSV, XLSX or XLS, up to 5 MB) and score every payment."""
+    content = file.file.read(MAX_IMPORT_BYTES + 1)
+    if len(content) > MAX_IMPORT_BYTES:
+        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "File is too large (max 5 MB)")
+    try:
+        record, transactions, statement = import_statement(
+            db, user, file.filename or "statement", content
+        )
+    except DuplicateImportError:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This file was already imported") from None
+    except StatementError as e:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(e)) from None
+    return ImportResult(
+        import_id=record.id,
+        file_name=record.file_name,
+        imported=len(transactions),
+        flagged=[
+            TransactionOut.model_validate(t)
+            for t in transactions
+            if t.status == TransactionStatus.FLAGGED
+        ],
+        skipped=[SkippedRowOut.model_validate(s) for s in statement.skipped],
+    )
 
 
 @router.get("", response_model=TransactionPage)

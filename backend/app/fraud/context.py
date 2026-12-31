@@ -19,6 +19,7 @@ class TransactionInput:
     currency: str
     category: str
     occurred_at: datetime
+    time_known: bool = True  # False when only the day is known (statement files)
 
 
 @dataclass(frozen=True)
@@ -39,6 +40,8 @@ def build_user_context(db: Session, user_id: int, txn: TransactionInput) -> User
         .where(
             Transaction.user_id == user_id,
             Transaction.status != TransactionStatus.REVIEWED_FRAUD,
+            # Later payments (e.g. already imported) say nothing about what was normal back then.
+            Transaction.occurred_at <= txn.occurred_at,
         )
         .subquery()
     )
@@ -58,15 +61,18 @@ def build_user_context(db: Session, user_id: int, txn: TransactionInput) -> User
     category_count = db.scalar(
         select(func.count()).select_from(profile).where(profile.c.category == txn.category)
     )
-    recent_count = db.scalar(
-        select(func.count())
-        .select_from(Transaction)
-        .where(
-            Transaction.user_id == user_id,
-            Transaction.occurred_at > txn.occurred_at - VELOCITY_WINDOW,
-            Transaction.occurred_at <= txn.occurred_at,
+    recent_count = 0
+    if txn.time_known:  # without a time, a whole day of payments would look like one burst
+        recent_count = db.scalar(
+            select(func.count())
+            .select_from(Transaction)
+            .where(
+                Transaction.user_id == user_id,
+                Transaction.time_known,
+                Transaction.occurred_at > txn.occurred_at - VELOCITY_WINDOW,
+                Transaction.occurred_at <= txn.occurred_at,
+            )
         )
-    )
 
     return UserContext(
         history_count=count,

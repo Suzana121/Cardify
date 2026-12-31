@@ -56,6 +56,7 @@ class TransactionOut(BaseModel):
     amount_ils: Decimal
     category: str
     occurred_at: datetime
+    time_known: bool
     risk_score: int
     status: TransactionStatus
     rule_hits: list[RuleHitOut]
@@ -67,6 +68,21 @@ class TransactionPage(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class SkippedRowOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    row: int
+    reason: str
+
+
+class ImportResult(BaseModel):
+    import_id: int
+    file_name: str
+    imported: int
+    flagged: list[TransactionOut]
+    skipped: list[SkippedRowOut]
 
 
 class ReviewIn(BaseModel):
