@@ -1,0 +1,38 @@
+# Secrets
+.env
+.env.*
+!.env.example
+serviceAccountKey.json
+google-services.json
+*.pem
+*.jks
+*.keystore
+
+# Python
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+legacy-backend/data/
+legacy-backend/models/
+
+# Android
+build/
+.gradle/
+.cxx/
+.externalNativeBuild/
+captures/
+local.properties
+*.iml
+.idea/
+
+# OS and editors
+.DS_Store
+Thumbs.db
+.vscode/
+*.swp

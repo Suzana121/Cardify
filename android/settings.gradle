@@ -1,0 +1,23 @@
+// settings.gradle.kts
+
+pluginManagement {
+    repositories {
+        // המאגרים מוגדרים ישירות בתוך repositories{}
+        // כדי לוודא ש-Gradle יכול למצוא את פלאגין האנדרואיד (AGP)
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        // המאגרים ליחסי התלות (הספריות שהאפליקציה משתמשת בהן)
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = "Smart-Credit-Card-Transaction-Analysis"
+include ':app'
