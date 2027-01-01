@@ -6,7 +6,7 @@ saying *why* each was flagged.
 
 ## Tech stack
 
-FastAPI · SQLAlchemy 2.0 · PostgreSQL 16 · Alembic · Pydantic v2 · JWT (PyJWT + bcrypt) ·
+FastAPI · SQLAlchemy 2.0 · PostgreSQL 16 · Alembic · Pydantic v2 · JWT (PyJWT + Argon2id) ·
 pytest · ruff · Docker · GitHub Actions
 
 ## Architecture
@@ -50,6 +50,8 @@ Adding a rule means writing one small class in [`app/fraud/rules.py`](app/fraud/
 |---|---|---|
 | `POST` | `/auth/register` | Create an account |
 | `POST` | `/auth/login` | OAuth2 password form → JWT access token |
+| `POST` | `/auth/logout` | End this session |
+| `POST` | `/auth/change-password` | Needs the current password, ends all other sessions |
 | `GET` | `/auth/me` | Current user |
 | `POST` | `/transactions` | Submit and score a transaction |
 | `POST` | `/transactions/import` | Import a statement file (CSV, XLSX, XLS) and score every payment |
@@ -81,6 +83,23 @@ curl -X POST localhost:8000/transactions \
   ]
 }
 ```
+
+## Security
+
+| Data | Who can read it | Who can change it |
+|---|---|---|
+| Account | The user | The user; a new password needs the current one |
+| Transactions, reasons, statistics, imports | The user who owns them | The user who owns them |
+
+There is no admin role. The user is always taken from the verified session, never from the request.
+
+- **Passwords:** 15 to 128 characters, in any language, hashed with Argon2id.
+- **Guessing:** after 5 failures an account is blocked for 1 minute, doubling up to 15. An unknown email behaves the same.
+- **Sessions:** every token belongs to a session in the database, so logout and a password change end it immediately.
+- **JWT secret:** the server does not start without a `JWT_SECRET` of at least 32 characters.
+
+Not done yet: email verification and password reset (both need an email service), and limits per IP address.
+Until emails are verified, registration reveals whether an address already has an account.
 
 ## Importing a statement
 

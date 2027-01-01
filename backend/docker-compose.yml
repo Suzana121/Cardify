@@ -20,6 +20,7 @@ services:
     build: .
     environment:
       DATABASE_URL: postgresql+psycopg://cardify:cardify@db:5432/cardify
+      # Public, so for local use only. A deployed server must set its own.
       JWT_SECRET: local-dev-secret-change-me-please-0123456789
     ports:
       - "8000:8000"

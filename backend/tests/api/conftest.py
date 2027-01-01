@@ -26,7 +26,11 @@ def migrated_db():
 def clean_tables():
     yield
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE rule_hits, transactions, users RESTART IDENTITY CASCADE"))
+        conn.execute(
+            text(
+                "TRUNCATE rule_hits, transactions, users, login_throttles RESTART IDENTITY CASCADE"
+            )
+        )
 
 
 @pytest.fixture
@@ -34,10 +38,17 @@ def client() -> TestClient:
     return TestClient(app)
 
 
-def register_and_login(client: TestClient, email: str, password: str = "s3cret-pass") -> dict:
+PASSWORD = "correct horse battery"
+
+
+def login(client: TestClient, email: str, password: str = PASSWORD):
+    return client.post("/auth/login", data={"username": email, "password": password})
+
+
+def register_and_login(client: TestClient, email: str, password: str = PASSWORD) -> dict:
     r = client.post("/auth/register", json={"email": email, "password": password})
     assert r.status_code == 201, r.text
-    r = client.post("/auth/login", data={"username": email, "password": password})
+    r = login(client, email, password)
     assert r.status_code == 200, r.text
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
