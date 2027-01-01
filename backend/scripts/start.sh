@@ -10,4 +10,5 @@ if [ "$SEED_DEMO" = "true" ]; then
     python -m scripts.seed
 fi
 
-exec uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-8000}"
+# The app writes its own request log.
+exec uvicorn app.main:app --no-access-log --host 0.0.0.0 --port "${PORT:-8000}"

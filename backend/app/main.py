@@ -1,3 +1,5 @@
+import logging
+
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
@@ -6,6 +8,11 @@ from sqlalchemy import text
 
 from app.api.deps import DbSession
 from app.api.routes import auth, stats, transactions
+from app.core.logging import RequestLogMiddleware, configure_logging
+
+configure_logging()
+
+logger = logging.getLogger("app.health")
 
 app = FastAPI(
     title="Cardify Fraud API",
@@ -16,6 +23,7 @@ app = FastAPI(
     ),
 )
 
+app.add_middleware(RequestLogMiddleware)
 app.include_router(auth.router)
 app.include_router(transactions.router)
 app.include_router(stats.router)
@@ -33,5 +41,6 @@ def health(db: DbSession):
     try:
         db.execute(text("SELECT 1"))
     except Exception:
+        logger.exception("database health check failed")
         return JSONResponse(status_code=503, content={"status": "degraded", "db": "unreachable"})
     return {"status": "ok", "db": "ok"}
