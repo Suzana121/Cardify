@@ -1,4 +1,6 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.encoders import jsonable_encoder
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy import text
 
@@ -17,6 +19,13 @@ app = FastAPI(
 app.include_router(auth.router)
 app.include_router(transactions.router)
 app.include_router(stats.router)
+
+
+@app.exception_handler(RequestValidationError)
+def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+    # By default FastAPI sends the rejected input back, which would include passwords.
+    errors = [{k: e[k] for k in ("type", "loc", "msg")} for e in exc.errors()]
+    return JSONResponse(status_code=422, content=jsonable_encoder({"detail": errors}))
 
 
 @app.get("/health", tags=["health"])
