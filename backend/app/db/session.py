@@ -10,7 +10,12 @@ class Base(DeclarativeBase):
     pass
 
 
-engine = create_engine(normalize_db_url(get_settings().database_url), pool_pre_ping=True)
+engine = create_engine(
+    normalize_db_url(get_settings().database_url),
+    pool_pre_ping=True,
+    hide_parameters=True,  # keeps emails and password hashes out of logged SQL errors
+    connect_args={"connect_timeout": 5},
+)
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 

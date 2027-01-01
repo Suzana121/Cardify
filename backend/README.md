@@ -135,18 +135,34 @@ apply the real Alembic migrations first.
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
-pip install -e ".[dev]"
+pip install --require-hashes -r requirements-dev.txt
 docker compose up -d db
 pytest --cov=app
 ruff check . && ruff format --check .
 ```
+
+## Operations
+
+- **Logs:** one JSON line per request on stdout, with a request id, route, status and duration. No emails,
+  amounts, query strings or tokens. Every response carries the same id in `X-Request-ID`.
+- **Errors:** an unexpected error returns a plain 500 with the request id. The details are only in the log.
+- **Health:** `GET /health` answers 503 when the database is unreachable. Point an uptime monitor at it.
+- **Dependencies:** exact versions are locked in `requirements.txt` and `requirements-dev.txt`. After editing
+  `pyproject.toml`, rebuild both with [uv](https://docs.astral.sh/uv/) (add `--upgrade` for newer versions):
+
+```bash
+uv pip compile pyproject.toml --universal --python-version 3.12 --generate-hashes -o requirements.txt
+uv pip compile pyproject.toml --extra dev -c requirements.txt --universal --python-version 3.12 --generate-hashes -o requirements-dev.txt
+```
+
+Not set up yet: a permanent database with backups, and alerts when something fails.
 
 ## Project layout
 
 ```
 app/
   api/routes/      auth, transactions, stats
-  core/            settings, password hashing, JWT
+  core/            settings, logging, password hashing, JWT
   db/              engine + session
   importing/       statement parser, category mapping
   fraud/           context.py (SQL profile), rules.py, engine.py

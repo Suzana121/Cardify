@@ -6,9 +6,8 @@ RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
 WORKDIR /build
-COPY pyproject.toml ./
-COPY app ./app
-RUN pip install .
+COPY requirements.txt ./
+RUN pip install --require-hashes -r requirements.txt
 
 # ---- runtime stage: slim image, non-root user ----
 FROM python:3.12-slim
